@@ -1,0 +1,326 @@
+import AppKit
+
+// MARK: - 便签控制器
+
+final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMenuDelegate {
+    var note: Note
+    let window: NoteWindow
+    let content: NoteContentView
+    let textView: NoteTextView
+    weak var app: AppDelegate?
+    private var expandedHeight: CGFloat
+    private var restoreTimer: Timer?
+
+    init(note: Note, app: AppDelegate) {
+        self.note = note
+        self.app = app
+        self.expandedHeight = note.height
+
+        window = NoteWindow(contentRect: NSRect(x: note.x, y: note.y, width: note.width, height: note.height),
+                            styleMask: [.borderless], backing: .buffered, defer: false)
+        content = NoteContentView(frame: NSRect(x: 0, y: 0, width: note.width, height: note.height))
+
+        textView = NoteTextView(frame: NSRect(x: 0, y: 0, width: note.width - 14, height: note.height - 40))
+        textView.isEditable = true
+        textView.isSelectable = true
+        textView.isRichText = false
+        textView.drawsBackground = false
+        textView.string = note.text
+        textView.textContainerInset = NSSize(width: 6, height: 6)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        textView.textContainer?.containerSize = NSSize(width: note.width - 26, height: CGFloat.greatestFiniteMagnitude)
+
+        content.scroll.documentView = textView
+        content.textView = textView
+        window.contentView = content
+
+        super.init()
+        textView.delegate = self
+        window.delegate = self
+
+        content.header.titleText = note.title
+        content.header.isLocked = note.locked
+        content.header.isCollapsed = note.collapsed
+        content.collapsed = note.collapsed
+        content.resize.isHidden = note.locked || note.collapsed
+        content.resize.resizeEnabled = !note.locked
+
+        content.header.onCollapse = { [weak self] in self?.toggleCollapse() }
+        content.header.onLock = { [weak self] in self?.toggleLock() }
+        content.header.onPalette = { [weak self] in self?.showPalette() }
+        content.header.onMore = { [weak self] in self?.showMoreMenu() }
+        content.header.onTitleChanged = { [weak self] title in
+            guard let self = self else { return }
+            self.note.title = title
+            self.app?.scheduleSave()
+        }
+
+        if note.collapsed {
+            var f = window.frame
+            f.size.height = 30
+            f.origin.y += (expandedHeight - 30)
+            window.setFrame(f, display: false)
+        }
+
+        applyStyle()
+        // 关键：代码创建的 NSWindow 默认 isReleasedWhenClosed=true，close() 会自行释放。
+        // 而 controller 又强引用 window，关闭后移除 controller 时 ARC 再次释放 → 二次释放崩溃。
+        // 设为 false，窗口生命周期完全交给 ARC，删除便签才安全。
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false   // 无边框、无阴影，像原生小组件一样融入桌面
+        window.ignoresMouseEvents = false
+        window.isMovableByWindowBackground = false
+        app.applyLevel(to: window)
+        window.orderFrontRegardless()
+    }
+
+    func applyStyle() {
+        let theme = themes[min(max(0, note.theme), themes.count - 1)]
+        content.layer?.backgroundColor = theme.bg.withAlphaComponent(note.opacity).cgColor
+        content.header.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.05).cgColor
+        content.header.tintColor = theme.fg
+        // 字体颜色：自定义优先，否则跟随主题默认色
+        let fg = colorFromHex(note.textColorHex) ?? theme.fg
+        // 角线纯白不透明，贴着便签右下圆角内侧绘制（和原生 resize 手柄一致）
+        content.resize.lineColor = NSColor.white
+        textView.font = NSFont.systemFont(ofSize: note.fontSize)
+        textView.textColor = fg
+        // 标题栏文字颜色也跟随，保证在深墨主题选白字时标题仍可见
+        content.header.titleOverrideColor = colorFromHex(note.textColorHex)
+        textView.needsDisplay = true
+    }
+
+    func syncFromWindow() {
+        let f = window.frame
+        note.x = f.origin.x; note.y = f.origin.y; note.width = f.size.width
+        if !note.collapsed { note.height = f.size.height }
+    }
+
+    // 焦点离开便签：延时落回桌面层。延时是为了避免点标题栏配色/更多菜单时
+    // 窗口短暂 resign key 就立刻掉下去、菜单跟着错位。
+    func windowDidResignKey(_ notification: Notification) {
+        restoreTimer?.invalidate()
+        restoreTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            // 若此刻又重新成为 key、或菜单正打开，则取消落回
+            if self.window.isKeyWindow || self.menuOpen { return }
+            self.window.restoreLevel()
+        }
+    }
+    func windowDidBecomeKey(_ notification: Notification) {
+        restoreTimer?.invalidate()
+        restoreTimer = nil
+    }
+
+    // 菜单（配色/更多）打开期间暂停自动落回，关掉后再判断
+    private var menuOpen = false
+    func menuWillOpen(_ menu: NSMenu) {
+        menuOpen = true
+        restoreTimer?.invalidate()
+    }
+    func menuDidClose(_ menu: NSMenu) {
+        menuOpen = false
+        if !window.isKeyWindow { window.restoreLevel() }
+    }
+
+    func textDidChange(_ notification: Notification) {
+        note.text = textView.string
+        app?.scheduleSave()
+    }
+
+    // MARK: 标题栏动作
+
+    private func toggleLock() {
+        note.locked.toggle()
+        content.header.isLocked = note.locked
+        content.resize.isHidden = note.locked || note.collapsed
+        content.resize.resizeEnabled = !note.locked
+        app?.scheduleSave()
+    }
+
+    private func toggleCollapse() {
+        note.collapsed.toggle()
+        content.collapsed = note.collapsed
+        content.header.isCollapsed = note.collapsed
+        content.resize.isHidden = note.locked || note.collapsed
+        var f = window.frame
+        if note.collapsed {
+            expandedHeight = f.size.height
+            f.origin.y += (f.size.height - 30)
+            f.size.height = 30
+        } else {
+            f.origin.y -= (expandedHeight - 30)
+            f.size.height = expandedHeight
+        }
+        window.setFrame(f, display: true)
+        app?.scheduleSave()
+    }
+
+    private func showPalette() {
+        let menu = NSMenu()
+        // 背景配色
+        for (i, t) in themes.enumerated() {
+            let item = NSMenuItem(title: t.name, action: #selector(pickTheme(_:)), keyEquivalent: "")
+            item.tag = i; item.target = self
+            item.state = (i == note.theme) ? .on : .off
+            item.image = swatchImage(t.bg)
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+
+        // 字体颜色子菜单
+        let colorSub = NSMenu()
+        for (i, c) in textColors.enumerated() {
+            let item = NSMenuItem(title: c.name, action: #selector(pickTextColor(_:)), keyEquivalent: "")
+            item.tag = i; item.target = self
+            item.state = ((c.hex ?? "__theme__") == (note.textColorHex ?? "__theme__")) ? .on : .off
+            if let hex = c.hex, let col = colorFromHex(hex) { item.image = swatchImage(col) }
+            colorSub.addItem(item)
+        }
+        let colorItem = menu.addItem(withTitle: "字体颜色", action: nil, keyEquivalent: "")
+        colorItem.submenu = colorSub
+
+        menu.addItem(.separator())
+
+        // 字号 / 透明度：两根无级拉杆
+        let fontRow = makeSliderView(labelText: "字号", min: 9, max: 64,
+                                     value: Double(note.fontSize), action: #selector(fontSizeChanged(_:)))
+        fontRow.1.stringValue = String(format: "%.0f pt", note.fontSize)
+        fontSizeLabel = fontRow.1
+        addSliderRow(fontRow.0, to: menu)
+
+        let opacityRow = makeSliderView(labelText: "透明度", min: 0, max: 100,
+                                        value: Double(note.opacity * 100), action: #selector(opacityChanged(_:)))
+        opacityRow.1.stringValue = "\(Int(note.opacity * 100))%"
+        opacityLabel = opacityRow.1
+        addSliderRow(opacityRow.0, to: menu)
+
+        menu.delegate = self
+        let p = NSPoint(x: content.header.paletteBtn.frame.minX - 40, y: content.header.paletteBtn.frame.minY - 4)
+        menu.popUp(positioning: nil, at: p, in: content.header)
+    }
+
+    private func addSliderRow(_ view: NSView, to menu: NSMenu) {
+        let item = NSMenuItem()
+        item.view = view
+        menu.addItem(item)
+    }
+
+    private func makeSliderView(labelText: String, min: Double, max: Double,
+                                value: Double, action: Selector) -> (NSView, NSTextField) {
+        let wrap = NSView(frame: NSRect(x: 0, y: 0, width: 230, height: 30))
+        let label = NSTextField(labelWithString: labelText)
+        label.frame = NSRect(x: 6, y: 7, width: 46, height: 16)
+        label.font = NSFont.systemFont(ofSize: 12)
+        label.textColor = .secondaryLabelColor
+        wrap.addSubview(label)
+
+        let slider = NSSlider(value: value, minValue: min, maxValue: max,
+                              target: self, action: action)
+        slider.frame = NSRect(x: 54, y: 5, width: 126, height: 20)
+        slider.isContinuous = true
+        slider.controlSize = .small
+        wrap.addSubview(slider)
+
+        let val = NSTextField(labelWithString: "")
+        val.frame = NSRect(x: 184, y: 7, width: 42, height: 16)
+        val.font = NSFont.systemFont(ofSize: 12)
+        val.textColor = .secondaryLabelColor
+        wrap.addSubview(val)
+        return (wrap, val)
+    }
+    private var opacityLabel: NSTextField?
+    private var fontSizeLabel: NSTextField?
+
+    @objc private func opacityChanged(_ sender: NSSlider) {
+        // 保留 5% 可操作下限，避免完全透明后点不到便签
+        let v = max(5, min(100, sender.doubleValue))
+        note.opacity = CGFloat(v) / 100.0
+        opacityLabel?.stringValue = "\(Int(v))%"
+        applyStyle()
+        app?.scheduleSave()
+    }
+
+    @objc private func fontSizeChanged(_ sender: NSSlider) {
+        note.fontSize = max(9, min(64, CGFloat(sender.doubleValue)))
+        fontSizeLabel?.stringValue = String(format: "%.0f pt", note.fontSize)
+        applyStyle()
+        app?.scheduleSave()
+    }
+
+    @objc private func pickTextColor(_ item: NSMenuItem) {
+        let c = textColors[item.tag]
+        note.textColorHex = c.hex
+        applyStyle()
+        app?.scheduleSave()
+    }
+
+    private func showMoreMenu() {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "重命名…", action: #selector(rename), keyEquivalent: "").target = self
+        menu.addItem(withTitle: note.locked ? "解锁位置" : "锁定位置",
+                     action: #selector(toggleLockAction), keyEquivalent: "").target = self
+        menu.addItem(withTitle: note.collapsed ? "展开" : "折叠",
+                     action: #selector(toggleCollapseAction), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "新建便签", action: #selector(newNote), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "删除此便签", action: #selector(deleteSelf), keyEquivalent: "").target = self
+        menu.delegate = self
+        let p = NSPoint(x: content.header.moreBtn.frame.minX - 120, y: content.header.moreBtn.frame.minY - 4)
+        menu.popUp(positioning: nil, at: p, in: content.header)
+    }
+
+    @objc private func toggleLockAction() { toggleLock() }
+    @objc private func toggleCollapseAction() { toggleCollapse() }
+    @objc private func pickTheme(_ item: NSMenuItem) { applyTheme(item.tag) }
+    @objc private func fontUp() { deltaFontSize(1) }
+    @objc private func fontDown() { deltaFontSize(-1) }
+    @objc private func alphaUp() { deltaOpacity(0.08) }
+    @objc private func alphaDown() { deltaOpacity(-0.08) }
+    @objc private func newNote() { app?.newNote() }
+
+    // 删除：菜单项 action 仍在 popUp 的调用栈/自动释放池里，若此刻同步移除 controller，
+    // 菜单关闭回调会访问已释放的 self（EXC_BAD_ACCESS），且延时保存来不及写入 → 便签“删不掉还退出”。
+    // 延迟到下一轮 runloop，等菜单完全关闭、调用栈展开后再删。
+    @objc private func deleteSelf() {
+        guard let app = app else { return }
+        let id = note.id
+        DispatchQueue.main.async { app.deleteNote(id: id) }
+    }
+
+    @objc private func rename() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "重命名便签"
+        alert.informativeText = "给这张便签起个名字"
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.stringValue = note.title
+        alert.accessoryView = field
+        if alert.runModal() == .alertFirstButtonReturn {
+            note.title = field.stringValue.isEmpty ? "便签" : field.stringValue
+            content.header.titleText = note.title
+            app?.scheduleSave()
+        }
+    }
+
+    private func applyTheme(_ i: Int) {
+        note.theme = min(max(0, i), themes.count - 1)
+        applyStyle()
+        app?.scheduleSave()
+    }
+    private func deltaFontSize(_ delta: CGFloat) {
+        note.fontSize = max(9, min(64, note.fontSize + delta))
+        applyStyle(); app?.scheduleSave()
+    }
+    private func deltaOpacity(_ delta: CGFloat) {
+        note.opacity = max(0.05, min(1.0, note.opacity + delta))
+        applyStyle(); app?.scheduleSave()
+    }
+}

@@ -1,0 +1,95 @@
+# DeskNote · 桌面便签
+
+一个贴在 macOS 桌面上的轻量级便签小工具。便签像原生小组件一样贴在桌面、不遮挡应用窗口；点击时临时浮到最上层方便编辑，失焦后自动落回桌面层。文字可编辑、可复制粘贴，支持拖拽、拉伸、折叠、锁定、配色、透明度、字号和字体颜色调节。
+
+用纯 Swift + AppKit 编写，**无第三方依赖、无 Xcode 工程**，`swiftc` 一条命令即可编译。
+
+---
+
+## 功能
+
+- **贴在桌面**：便签位于桌面图标层之上、普通窗口之下，不挡应用窗口
+- **点击置顶**：点击便签临时浮到普通窗口之上，失焦约 0.35 秒后落回桌面层
+- **文字编辑**：支持键盘输入与鼠标选中，⌘C/⌘X/⌘V/⌘A 复制粘贴全选（含右键菜单）
+- **拖拽移动**：拖动标题栏空白处，按鼠标绝对位移跟随
+- **右下角拉伸**：仅右下角可缩放，解锁时显示圆润 L 形角线、悬停变 ↖↘ 双箭头；锁定后角线消失且禁止缩放
+- **折叠 / 锁定**：标题栏按钮控制，双击标题可就地改名
+- **外观设置**：调色板菜单提供 5 种背景主题、12 种字体颜色、字号（9–64pt）与透明度（5–100%）无级拉杆
+- **状态栏菜单**：新建便签、开机自启动开关、退出
+- **数据持久化**：自动保存到本地 JSON，兼容旧版字段
+
+---
+
+## 项目结构
+
+| 文件 | 职责 |
+|------|------|
+| `Models.swift` | 数据模型：`Note`（便签）、`Theme`（主题）、主题/字体色候选表、颜色与色块工具函数 |
+| `Store.swift` | 持久化：`notes.json` 的读写与旧版数据兼容迁移 |
+| `main.swift` | 程序入口：配置 accessory 模式并启动 `NSApplication` |
+| `AppDelegate.swift` | 应用生命周期、状态栏菜单、便签控制器集合管理、保存调度、窗口层级 |
+| `NoteController.swift` | 单张便签控制器：窗口/视图装配、样式应用、标题栏动作、弹出菜单、事件代理 |
+| `Views/NoteWindow.swift` | `NoteWindow`（桌面层窗口 + 临时置顶逻辑）、`NoteTextView`（可靠复制粘贴） |
+| `Views/DragHandle.swift` | 标题栏视图：折叠/锁定/配色/更多按钮、拖拽移动、标题就地编辑 |
+| `Views/ResizeHandle.swift` | 右下角缩放手柄：角线绘制、双箭头光标、缩放逻辑 |
+| `Views/NoteContentView.swift` | 便签内容容器：布局标题栏、滚动区与缩放手柄 |
+| `build.sh` | 构建脚本：编译全部 Swift 文件、打包 `.app`、嵌入图标、ad-hoc 签名 |
+| `make_icon.swift` | 独立脚本：代码绘制 1024×1024 图标（不参与 App 编译） |
+| `Info.plist` | Bundle 配置；`LSUIElement=true` 表示菜单栏应用、无 Dock 图标 |
+
+依赖关系：`main → AppDelegate → NoteController → Views/* → Models/Store`。
+
+---
+
+## 构建与安装
+
+环境：macOS 13+、Apple Silicon（脚本目标 `arm64-apple-macosx13.0`），需安装 Xcode command line tools（提供 `swiftc`）。
+
+```bash
+cd DeskNote
+./build.sh          # 产物：build/DeskNote.app
+open build/DeskNote.app
+```
+
+打包 DMG（供分发）：
+
+```bash
+rm -rf /tmp/desknote_dmgroot && mkdir -p /tmp/desknote_dmgroot
+cp -R build/DeskNote.app /tmp/desknote_dmgroot/
+ln -s /Applications /tmp/desknote_dmgroot/Applications
+hdiutil create -volname DeskNote -srcfolder /tmp/desknote_dmgroot -ov -format UDZO DeskNote.dmg
+```
+
+应用为 ad-hoc 签名，本机运行无需开发者账号；首次打开若被 Gatekeeper 拦截，右键 → 打开即可。
+
+---
+
+## 数据存储
+
+- 路径：`~/Library/Application Support/DeskNote/notes.json`
+- 结构：`[Note]`，每个 `Note` 含 id、text、title、位置尺寸、字号、透明度、主题、锁定/折叠状态等字段
+- 兼容：新增字段用 `decodeIfPresent` 提供默认值；会从旧目录 `DesktopNote/notes.json` 自动迁移
+- 保存：`AppDelegate` 每 5 秒定时保存 + 变更时 0.6 秒防抖保存 + 退出时保存；删除便签立即保存
+
+---
+
+## 给 AI / 贡献者的实现约定
+
+修改代码前请留意这些历史踩坑点，避免回归：
+
+1. **窗口层级**：桌面层用 `CGWindowLevelForKey(.desktopIconWindow) + 1`（刚好在桌面图标之上）。层级设太低会被 Finder 吞掉事件，设太高会常驻挡住应用窗口。
+2. **点击置顶**：`NoteWindow.raiseTemporarily()` / `restoreLevel()` 配合 `windowDidResignKey` 延时落回；菜单打开期间用 `menuOpen` 标志暂停落回，否则调色时窗口会掉下去。
+3. **复制粘贴**：accessory 窗口里系统快捷键有时送不到第一响应者，`NoteTextView` 显式拦截 ⌘C/⌘X/⌘V/⌘A 直连粘贴板。
+4. **拖拽方向**：用鼠标**绝对坐标差值**（当前位置 − 按下位置）定位，不要用 `deltaX/deltaY` 累加，否则方向会反。
+5. **删除便签**（重要）：
+   - 代码创建的 `NSWindow` 默认 `isReleasedWhenClosed = true`，必须设为 `false`，否则 `close()` 后再释放 controller 会二次释放导致 `EXC_BAD_ACCESS` 崩溃。
+   - 删除动作要 `DispatchQueue.main.async` 延迟到菜单 popUp 调用栈结束后执行，关闭前先 `window.delegate = nil`，并立即 `saveNow()` 写盘。
+6. **`DragHandle.endTitleEdit()` 与它的 `NSTextFieldDelegate` extension 必须在同一文件**（`private` 访问要求）。
+7. **`make_icon.swift` 含顶层代码，不能参与 App 编译**，`build.sh` 必须显式列出源文件。
+8. **右下角角线**：纯白、贴着便签圆角边缘绘制（圆心/半径与便签圆角一致），用 `resetCursorRects` 提供双箭头光标（比 tracking area 的 push/pop 灵敏）。
+
+---
+
+## 许可
+
+MIT License · 详见 [LICENSE](LICENSE)。
