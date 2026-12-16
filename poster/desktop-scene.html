@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-font-smoothing:antialiased; }
+  html,body { width:1242px; height:1660px; overflow:hidden; }
+  body {
+    font-family:"PingFang SC","Hiragino Sans GB",-apple-system,"Helvetica Neue",sans-serif;
+    background:
+      radial-gradient(1200px 700px at 15% -5%, #fffaf0 0%, rgba(255,250,240,0) 60%),
+      radial-gradient(1000px 700px at 100% 100%, #ffd98a 0%, rgba(255,217,138,0) 55%),
+      linear-gradient(160deg,#fff7e8 0%,#ffe9bd 55%,#ffdca0 100%);
+    position:relative;
+    color:#2b2620;
+  }
+  /* decorative dots */
+  .deco { position:absolute; border-radius:50%; pointer-events:none; }
+  .d1 { width:340px;height:340px; right:-90px; top:120px; background:rgba(255,255,255,.35); filter:blur(4px); }
+  .d2 { width:180px;height:180px; left:-70px; top:640px; background:rgba(255,214,120,.45); }
+
+  /* ---------- header ---------- */
+  .head { position:relative; z-index:5; padding:74px 84px 0; }
+  .badge {
+    display:inline-flex; align-items:center; gap:12px;
+    background:rgba(255,255,255,.7); border:1px solid rgba(190,140,60,.28);
+    padding:12px 24px; border-radius:100px; font-size:23px; font-weight:600;
+    color:#a5651d; box-shadow:0 6px 18px rgba(180,120,40,.10);
+  }
+  .badge .spark { font-size:22px; }
+  h1 { font-size:82px; line-height:1.08; letter-spacing:-2px; margin-top:30px; font-weight:800; color:#3a2b16; }
+  h1 em { font-style:normal; color:#e5891b; }
+  .sub { font-size:30px; color:#8a6b42; margin-top:22px; font-weight:500; letter-spacing:.5px; }
+
+  /* ---------- desktop mock ---------- */
+  .screen {
+    position:relative; z-index:4;
+    margin:48px 62px 0; height:972px; border-radius:22px; overflow:hidden;
+    box-shadow:0 40px 90px rgba(90,55,10,.32), 0 8px 26px rgba(90,55,10,.22);
+    border:3px solid rgba(255,255,255,.55);
+  }
+  /* wallpaper - macOS Sonoma-like flowing gradient */
+  .wallpaper {
+    position:absolute; inset:0;
+    background:
+      radial-gradient(900px 620px at 18% 8%, rgba(255,168,120,.95) 0%, rgba(255,168,120,0) 55%),
+      radial-gradient(1000px 700px at 82% 12%, rgba(196,150,255,.85) 0%, rgba(196,150,255,0) 55%),
+      radial-gradient(1000px 800px at 70% 100%, rgba(90,150,255,.9) 0%, rgba(90,150,255,0) 60%),
+      radial-gradient(900px 700px at 10% 95%, rgba(255,110,150,.75) 0%, rgba(255,110,150,0) 58%),
+      linear-gradient(135deg,#5b3a8f 0%,#7a4fa8 40%,#3f6bb5 100%);
+  }
+  .wall-sheen { position:absolute; inset:0; background:linear-gradient(120deg,rgba(255,255,255,.10),rgba(255,255,255,0) 40%); }
+  /* menu bar */
+  .menubar {
+    position:absolute; top:0; left:0; right:0; height:40px; z-index:20;
+    background:rgba(255,255,255,.28); backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px);
+    display:flex; align-items:center; justify-content:space-between; padding:0 22px;
+    color:#fff; font-size:17px; text-shadow:0 1px 2px rgba(0,0,0,.15);
+  }
+  .mb-left,.mb-right { display:flex; align-items:center; gap:24px; }
+  .apple { font-size:23px; line-height:1; }
+  .mb-left .bold { font-weight:700; }
+  .mb-right svg { width:20px;height:20px; fill:#fff; }
+  /* desktop icons top-right */
+  .desk-icon { position:absolute; z-index:6; width:96px; text-align:center; color:#fff; }
+  .desk-icon .ic {
+    width:60px;height:60px;margin:0 auto 8px; border-radius:14px;
+    background:linear-gradient(160deg,#fff,#e7e7ec); box-shadow:0 6px 16px rgba(0,0,0,.22);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .desk-icon span { font-size:15px; text-shadow:0 1px 3px rgba(0,0,0,.5); }
+
+  /* ---------- sticky notes ---------- */
+  .note {
+    position:absolute; z-index:10; border-radius:11px; overflow:hidden;
+    box-shadow:0 22px 46px rgba(20,10,40,.30), 0 3px 10px rgba(20,10,40,.18);
+    backdrop-filter:saturate(1.1);
+  }
+  .note .bar { height:34px; display:flex; align-items:center; padding:0 7px; gap:0; }
+  .note .bar .chev { width:20px;height:20px;display:flex;align-items:center;justify-content:center;opacity:.75; }
+  .note .bar .chev svg{width:14px;height:14px;stroke:currentColor;stroke-width:2.4;fill:none;}
+  .note .bar .dot { width:7px;height:7px;border-radius:50%; margin:0 8px 0 5px; background:currentColor; opacity:.6;}
+  .note .bar .ttl { font-size:16px; font-weight:700; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .note .bar .ico { width:20px;height:20px;display:flex;align-items:center;justify-content:center;opacity:.8;}
+  .note .bar .ico svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+  .note .body { padding:6px 17px 16px; font-size:18px; line-height:1.62; white-space:pre-line; }
+  /* L resize corner */
+  .grip { position:absolute; right:3px; bottom:3px; width:15px;height:15px; z-index:2; }
+  .grip::before{content:"";position:absolute;right:0;bottom:0;width:11px;height:11px;border-right:3px solid currentColor;border-bottom:3px solid currentColor;border-bottom-right-radius:5px;opacity:.55;}
+
+  /* themes */
+  .t-yellow{ background:rgba(255,238,158,.92); color:#4a3c17; }
+  .t-mint{ background:rgba(184,238,209,.92); color:#173b2b; }
+  .t-pink{ background:rgba(255,209,216,.92); color:#5a2230; }
+  .t-dark{ background:rgba(36,38,46,.93); color:#eef0f4; }
+  .t-white{ background:rgba(255,255,255,.93); color:#26262a; }
+
+  /* dock */
+  .dock {
+    position:absolute; z-index:20; left:50%; bottom:16px; transform:translateX(-50%);
+    height:82px; padding:0 14px; border-radius:22px;
+    background:rgba(255,255,255,.30); backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px);
+    border:1px solid rgba(255,255,255,.35); display:flex; align-items:center; gap:12px;
+    box-shadow:0 12px 30px rgba(0,0,0,.22);
+  }
+  .dock .app { width:60px;height:60px;border-radius:14px; position:relative; box-shadow:0 4px 10px rgba(0,0,0,.25); display:flex;align-items:center;justify-content:center; }
+  .dock .app.dn{ background:#fff; overflow:hidden;}
+  .dock .app.dn img{width:100%;height:100%;object-fit:cover;transform:scale(1.16);}
+  .dock .app.finder{background:linear-gradient(180deg,#3aa0ff,#0a72e0);}
+  .dock .app.finder::after{content:"☺";color:#fff;font-size:34px;font-weight:700;line-height:1;}
+  .dock .app.safari{background:linear-gradient(180deg,#f9fdff,#bcd9ee);border:3px solid #fff;}
+  .dock .app.safari::after{content:"🧭";font-size:32px;}
+  .dock .app.notes{background:linear-gradient(180deg,#fff2a8,#ffd034);}
+  .dock .app.notes::after{content:"✎";color:#a9761a;font-size:32px;}
+  .dock .sep { width:1px;height:46px;background:rgba(255,255,255,.5); margin:0 2px;}
+
+  /* ---------- footer ---------- */
+  .foot {
+    position:relative; z-index:5; margin:40px 84px 0;
+    display:flex; align-items:center; gap:26px;
+  }
+  .foot .logo { width:104px;height:104px;border-radius:24px; flex:none; box-shadow:0 14px 30px rgba(150,90,20,.28); }
+  .foot .info { flex:1; }
+  .foot .info .nm { font-size:40px; font-weight:800; color:#3a2b16; }
+  .foot .info .ds { font-size:21px; color:#8a6b42; margin-top:6px; white-space:nowrap; }
+  .foot .dl {
+    text-align:right; color:#7a5a2e;
+  }
+  .foot .dl .url { font-size:24px; font-weight:700; color:#a5651d; letter-spacing:.2px;}
+  .foot .dl .sys { font-size:20px; margin-top:10px; }
+  .bottom-bar { margin:30px 84px 0; height:5px; border-radius:5px; background:linear-gradient(90deg,#e5891b,#ffd034,#e5891b); opacity:.55;}
+</style>
+</head>
+<body>
+  <div class="deco d1"></div>
+  <div class="deco d2"></div>
+
+  <!-- header -->
+  <div class="head">
+    <div class="badge"><span class="spark">✦</span> macOS 桌面效率神器 · 免费开源</div>
+    <h1>把便签，<em>钉在桌面上</em></h1>
+    <div class="sub">DeskNote —— 打开电脑就能看见的桌面便签</div>
+  </div>
+
+  <!-- desktop scene -->
+  <div class="screen">
+    <div class="wallpaper"></div>
+    <div class="wall-sheen"></div>
+
+    <!-- menu bar -->
+    <div class="menubar">
+      <div class="mb-left">
+        <span class="apple">●</span>
+        <span class="bold">Finder</span>
+        <span>文件</span><span>编辑</span><span>显示</span><span>前往</span><span>窗口</span><span>帮助</span>
+      </div>
+      <div class="mb-right">
+        <svg viewBox="0 0 24 24"><path d="M2 8.5C7 4 17 4 22 8.5l-2 2.5c-4-3.2-12-3.2-16 0L2 8.5zm4 5c3-2.4 9-2.4 12 0l-2 2.5c-2.3-1.7-5.7-1.7-8 0L6 13.5zm4 4.5c1.2-.9 2.8-.9 4 0l-2 2.3-2-2.3z"/></svg>
+        <span>周三 12月16日  00:27</span>
+      </div>
+    </div>
+
+    <!-- desktop icon -->
+    <div class="desk-icon" style="right:26px;top:58px;">
+      <div class="ic">
+        <img src="Icon1024.png" style="width:52px;height:52px;border-radius:12px;">
+      </div>
+      <span>DeskNote</span>
+    </div>
+
+    <!-- sticky notes -->
+    <!-- 1 yellow: todo -->
+    <div class="note t-yellow" style="left:58px;top:92px;width:296px;height:252px;">
+      <div class="bar">
+        <span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span>
+        <span class="dot"></span><span class="ttl">今日待办</span>
+        <span class="ico"><svg viewBox="0 0 20 20"><rect x="4" y="8.5" width="12" height="9" rx="2"/><path d="M7 8.5V6a3 3 0 016 0v2.5"/></svg></span>
+        <span class="ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><circle cx="5" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/></svg></span>
+      </div>
+      <div class="body">今天要记得：
+回复客户邮件
+提交周报
+整理产品需求文档
+预约下午的会议
+给绿植浇水 🌿</div>
+      <div class="grip"></div>
+    </div>
+
+    <!-- 2 mint: shopping -->
+    <div class="note t-mint" style="left:392px;top:64px;width:268px;height:214px;">
+      <div class="bar">
+        <span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span>
+        <span class="dot"></span><span class="ttl">购物清单</span>
+        <span class="ico"><svg viewBox="0 0 20 20"><rect x="4" y="8.5" width="12" height="9" rx="2"/><path d="M7 8.5V6a3 3 0 016 0v2.5"/></svg></span>
+        <span class="ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><circle cx="5" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/></svg></span>
+      </div>
+      <div class="body">周末采购：
+咖啡豆 ☕
+牛奶 🥛
+无线鼠标
+洗发水</div>
+      <div class="grip"></div>
+    </div>
+
+    <!-- 3 pink: inspiration -->
+    <div class="note t-pink" style="left:700px;top:120px;width:286px;height:224px;">
+      <div class="bar">
+        <span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span>
+        <span class="dot"></span><span class="ttl">灵感速记 ✨</span>
+        <span class="ico"><svg viewBox="0 0 20 20"><rect x="4" y="8.5" width="12" height="9" rx="2"/><path d="M7 8.5V6a3 3 0 016 0v2.5"/></svg></span>
+        <span class="ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><circle cx="5" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/></svg></span>
+      </div>
+      <div class="body">落地页标题试试：
+「让灵感不再溜走」
+
+配色参考：奶油黄 + 墨黑
+记得配一张桌面场景图 📷</div>
+      <div class="grip"></div>
+    </div>
+
+    <!-- 4 dark: meeting -->
+    <div class="note t-dark" style="left:150px;top:388px;width:330px;height:250px;">
+      <div class="bar">
+        <span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span>
+        <span class="dot"></span><span class="ttl">会议纪要 · 12/16</span>
+        <span class="ico"><svg viewBox="0 0 20 20"><rect x="4" y="8.5" width="12" height="9" rx="2"/><path d="M7 8.5V6a3 3 0 016 0v2.5"/></svg></span>
+        <span class="ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><circle cx="5" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/></svg></span>
+      </div>
+      <div class="body">本周迭代周四上线
+首页转化率 +12% 🎉
+下周一同步设计方案
+
+待跟进：埋点数据复核</div>
+      <div class="grip"></div>
+    </div>
+
+    <!-- 5 white: commands -->
+    <div class="note t-white" style="left:566px;top:408px;width:342px;height:236px;">
+      <div class="bar">
+        <span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span>
+        <span class="dot"></span><span class="ttl">常用命令</span>
+        <span class="ico"><svg viewBox="0 0 20 20"><rect x="4" y="8.5" width="12" height="9" rx="2"/><path d="M7 8.5V6a3 3 0 016 0v2.5"/></svg></span>
+        <span class="ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><circle cx="5" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/></svg></span>
+      </div>
+      <div class="body">git status
+git switch -c feature/x
+npm run dev
+docker compose up -d
+brew services list</div>
+      <div class="grip"></div>
+    </div>
+
+    <!-- dock -->
+    <div class="dock">
+      <div class="app finder"></div>
+      <div class="app safari"></div>
+      <div class="app notes"></div>
+      <div class="app dn"><img src="Icon1024.png"></div>
+      <div class="sep"></div>
+      <div class="app" style="background:linear-gradient(180deg,#7d8c9e,#3f4a5a);">
+        <span style="color:#fff;font-size:26px;">⌘</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- footer -->
+  <div class="foot">
+    <img class="logo" src="Icon1024.png">
+    <div class="info">
+      <div class="nm">DeskNote</div>
+      <div class="ds">纯文字便签 · 随手记 · 随时编辑复制</div>
+    </div>
+    <div class="dl">
+      <div class="url">github.com/Xiumin-Chen/DeskNote</div>
+      <div class="sys">支持 macOS 13+ · 免费开源 · 开机自启</div>
+    </div>
+  </div>
+  <div class="bottom-bar"></div>
+</body>
+</html>

@@ -24,6 +24,7 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         textView.isEditable = true
         textView.isSelectable = true
         textView.isRichText = false
+        textView.allowsUndo = true   // 启用文本撤销栈，⌘Z 多步撤销依赖此项
         textView.drawsBackground = false
         textView.string = note.text
         textView.textContainerInset = NSSize(width: 6, height: 6)
@@ -57,11 +58,14 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
             self.note.title = title
             self.app?.scheduleSave()
         }
+        // ⌘S / 右键“存储为…” -> 把当前便签纯文字导出为外部 txt 文件
+        textView.onSave = { [weak self] in self?.saveToFile() }
 
         if note.collapsed {
+            let ch = NoteContentView.collapsedHeight
             var f = window.frame
-            f.size.height = 30
-            f.origin.y += (expandedHeight - 30)
+            f.size.height = ch
+            f.origin.y += (expandedHeight - ch)
             window.setFrame(f, display: false)
         }
 
@@ -75,18 +79,20 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         window.hasShadow = false   // 无边框、无阴影，像原生小组件一样融入桌面
         window.ignoresMouseEvents = false
         window.isMovableByWindowBackground = false
+        // 文本撤销栈深度（⌘Z 可一直向上撤销）
+        textView.undoManager?.levelsOfUndo = 100
         app.applyLevel(to: window)
         window.orderFrontRegardless()
     }
 
     func applyStyle() {
         let theme = themes[min(max(0, note.theme), themes.count - 1)]
-        content.layer?.backgroundColor = theme.bg.withAlphaComponent(note.opacity).cgColor
+        content.noteBackgroundColor = theme.bg.withAlphaComponent(note.opacity)
         content.header.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.05).cgColor
         content.header.tintColor = theme.fg
         // 字体颜色：自定义优先，否则跟随主题默认色
         let fg = colorFromHex(note.textColorHex) ?? theme.fg
-        // 角线纯白不透明，贴着便签右下圆角内侧绘制（和原生 resize 手柄一致）
+        // 角线纯白不透明，骑在便签右下圆角外侧的透明带里（和原生 resize 手柄一致）
         content.resize.lineColor = NSColor.white
         textView.font = NSFont.systemFont(ofSize: note.fontSize)
         textView.textColor = fg
@@ -133,6 +139,43 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         app?.scheduleSave()
     }
 
+    // MARK: 导出为文件（⌘S）
+    private func saveToFile() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSSavePanel()
+        panel.title = "存储便签"
+        panel.nameFieldStringValue = safeFileName(note.title)
+        if #available(macOS 12.0, *) {
+            panel.allowedContentTypes = [.plainText]
+            panel.allowsOtherFileTypes = true
+        } else {
+            panel.allowedFileTypes = ["txt"]
+        }
+        panel.isExtensionHidden = false
+        panel.message = "将这张便签的文字保存为文本文件"
+        panel.beginSheetModal(for: window) { [weak self] resp in
+            guard let self = self, resp == .OK, let url = panel.url else { return }
+            let text = self.textView.string
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                let a = NSAlert()
+                a.messageText = "保存失败"
+                a.informativeText = error.localizedDescription
+                a.addButton(withTitle: "好")
+                a.runModal()
+            }
+        }
+    }
+
+    // 去掉文件名里的非法字符，避免保存面板报错
+    private func safeFileName(_ s: String) -> String {
+        let invalid = CharacterSet(charactersIn: "/\\:?%|*\"<>")
+        let cleaned = s.components(separatedBy: invalid).joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "便签" : cleaned
+    }
+
     // MARK: 标题栏动作
 
     private func toggleLock() {
@@ -149,12 +192,13 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         content.header.isCollapsed = note.collapsed
         content.resize.isHidden = note.locked || note.collapsed
         var f = window.frame
+        let ch = NoteContentView.collapsedHeight
         if note.collapsed {
             expandedHeight = f.size.height
-            f.origin.y += (f.size.height - 30)
-            f.size.height = 30
+            f.origin.y += (f.size.height - ch)
+            f.size.height = ch
         } else {
-            f.origin.y -= (expandedHeight - 30)
+            f.origin.y -= (expandedHeight - ch)
             f.size.height = expandedHeight
         }
         window.setFrame(f, display: true)
@@ -278,10 +322,6 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
     @objc private func toggleLockAction() { toggleLock() }
     @objc private func toggleCollapseAction() { toggleCollapse() }
     @objc private func pickTheme(_ item: NSMenuItem) { applyTheme(item.tag) }
-    @objc private func fontUp() { deltaFontSize(1) }
-    @objc private func fontDown() { deltaFontSize(-1) }
-    @objc private func alphaUp() { deltaOpacity(0.08) }
-    @objc private func alphaDown() { deltaOpacity(-0.08) }
     @objc private func newNote() { app?.newNote() }
 
     // 删除：菜单项 action 仍在 popUp 的调用栈/自动释放池里，若此刻同步移除 controller，
@@ -314,13 +354,5 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         note.theme = min(max(0, i), themes.count - 1)
         applyStyle()
         app?.scheduleSave()
-    }
-    private func deltaFontSize(_ delta: CGFloat) {
-        note.fontSize = max(9, min(64, note.fontSize + delta))
-        applyStyle(); app?.scheduleSave()
-    }
-    private func deltaOpacity(_ delta: CGFloat) {
-        note.opacity = max(0.05, min(1.0, note.opacity + delta))
-        applyStyle(); app?.scheduleSave()
     }
 }

@@ -5,7 +5,7 @@ class ResizeHandle: NSView {
     private var startMouse: NSPoint = .zero
     private var startFrame: NSRect = .zero
 
-    // 角线纯白不透明，贴着便签右下圆角内侧绘制（和原生 resize 手柄一致）
+    // 角线纯白不透明，骑在便签右下圆角外侧的透明带里（和原生 resize 手柄一致）
     var lineColor: NSColor = NSColor.white {
         didSet { needsDisplay = true }
     }
@@ -48,30 +48,35 @@ class ResizeHandle: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // 角线压在便签右下圆角边缘上：圆心/半径几乎与便签圆角一致，只留极小内缩避免被完全裁掉。
-        // 两端更短、圆角更大，整体更圆润，视觉上像原生 resize 手柄那样沿边缘走。
-        let lw: CGFloat = 7.0
-        let noteRadius: CGFloat = 10                  // 便签圆角半径
-        let inset: CGFloat = 0.5                      // 极轻微内缩，让线几乎贴着边缘
-        let cx = bounds.maxX - noteRadius             // 圆角圆心（局部）
-        let cy = bounds.minY + noteRadius
-        let r = noteRadius - inset                    // 9.5 ≈ 便签圆角半径
+        // 角线骑在背景圆角"外侧"：背景层相对窗口内缩 8pt、圆角半径 10，
+        // 于是背景圆角圆心距窗口右缘 8+10=18、距底缘 18。把角线圆心再略微外移，
+        // 让整条线落在背景之外的透明带里（仍在窗口内，不会被裁）。
+        let lw: CGFloat = 9.0                         // 整体加粗
+        let bgInset: CGFloat = NoteContentView.inset  // 背景内缩（与内容视图共用同一常量）
+        let bgRadius: CGFloat = 10                    // 背景圆角半径
+        let push: CGFloat = 1.5                       // 相对背景圆角再往外推
+
+        // resize 视图位于窗口右下 28×28；换算背景圆角圆心到本视图局部坐标：
+        // 背景右缘 = bounds.maxX - bgInset；圆心 x = 背景右缘 - bgRadius
+        let cx = bounds.maxX - bgInset - bgRadius + push
+        let cy = bounds.minY + bgInset + bgRadius - push
+        let r = bgRadius - push                        // 半径略收，线整体更靠外
         let k = 0.5522847498 * r
-        let xEdge = cx + r                            // 竖直段所在 x（≈ 右边缘）
-        let yEdge = cy - r                            // 水平段所在 y（≈ 底边缘）
-        let seg: CGFloat = 6                          // 两端直线段长度（缩短）
+        let xEdge = cx + r                             // 竖直段 x
+        let yEdge = cy - r                             // 水平段 y
+        let seg: CGFloat = 3.5                         // 两端直线段（进一步缩短）
 
         lineColor.setStroke()
         let p = NSBezierPath()
         p.lineWidth = lw
         p.lineCapStyle = .round
         p.lineJoinStyle = .round
-        p.move(to: NSPoint(x: xEdge, y: cy + seg))    // 右边缘竖直段
+        p.move(to: NSPoint(x: xEdge, y: cy + seg))     // 竖直段
         p.line(to: NSPoint(x: xEdge, y: cy))
-        p.curve(to: NSPoint(x: cx, y: yEdge),         // 圆角弧
+        p.curve(to: NSPoint(x: cx, y: yEdge),          // 圆角弧
                 controlPoint1: NSPoint(x: xEdge, y: cy - k),
                 controlPoint2: NSPoint(x: cx + k, y: yEdge))
-        p.line(to: NSPoint(x: cx - seg, y: yEdge))    // 底边缘水平段
+        p.line(to: NSPoint(x: cx - seg, y: yEdge))     // 水平段
         p.stroke()
     }
     override func mouseDown(with event: NSEvent) {

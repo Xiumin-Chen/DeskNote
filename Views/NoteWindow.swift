@@ -6,6 +6,9 @@ class NoteWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
+    // 文本撤销走 NSTextView 自身的撤销栈（allowsUndo + 其 undoManager），
+    // 与窗口的 undoManager 无关，故此处不覆写。
+
     // 点击便签时临时浮到普通窗口之上，焦点离开后自动落回桌面层
     private(set) var temporarilyRaised = false
     var baseLevel: NSWindow.Level = .floating
@@ -42,6 +45,9 @@ class NoteWindow: NSWindow {
 // 桌面层 accessory 窗口里，系统粘贴板快捷键有时送不到第一响应者。
 // 显式拦截 ⌘C/⌘X/⌘V/⌘A 并直接操作粘贴板，保证复制/粘贴可靠。
 class NoteTextView: NSTextView {
+    // ⌘S 导出当前便签为外部文件，由控制器填充具体实现
+    var onSave: (() -> Void)?
+
     override func keyDown(with event: NSEvent) {
         let cmd = event.modifierFlags.contains(.command)
         if cmd, let ch = event.characters?.lowercased() {
@@ -50,6 +56,16 @@ class NoteTextView: NSTextView {
             case "x": cut(self); return
             case "v": paste(self); return
             case "a": selectAll(self); return
+            case "s": onSave?(); return
+            case "z":
+                // 桌面层 accessory 窗口里 ⌘Z 同样可能送不到第一响应者，显式走 undoManager，
+                // 连续输入会被 NSTextView 自动归并到同一 undo 栈，支持一直向上撤销。
+                if event.modifierFlags.contains(.shift) {
+                    undoManager?.redo()
+                } else {
+                    undoManager?.undo()
+                }
+                return
             default: break
             }
         }
@@ -62,11 +78,21 @@ class NoteTextView: NSTextView {
     // 右键菜单也提供复制/粘贴，兼容鼠标操作
     override func menu(for event: NSEvent) -> NSMenu? {
         let m = NSMenu()
+        let undo = m.addItem(withTitle: "撤销", action: #selector(doUndo), keyEquivalent: "⌘Z")
+        undo.isEnabled = undoManager?.canUndo ?? false
+        let redo = m.addItem(withTitle: "重做", action: #selector(doRedo), keyEquivalent: "⇧⌘Z")
+        redo.isEnabled = undoManager?.canRedo ?? false
+        m.addItem(.separator())
         m.addItem(withTitle: "剪切", action: #selector(cut(_:)), keyEquivalent: "⌘X")
         m.addItem(withTitle: "复制", action: #selector(copy(_:)), keyEquivalent: "⌘C")
         m.addItem(withTitle: "粘贴", action: #selector(paste(_:)), keyEquivalent: "⌘V")
         m.addItem(withTitle: "全选", action: #selector(selectAll(_:)), keyEquivalent: "⌘A")
+        m.addItem(.separator())
+        m.addItem(withTitle: "存储为…", action: #selector(doSave), keyEquivalent: "⌘S")
         for item in m.items { item.target = self }
         return m
     }
+    @objc private func doUndo() { undoManager?.undo() }
+    @objc private func doRedo() { undoManager?.redo() }
+    @objc private func doSave() { onSave?() }
 }
