@@ -103,8 +103,17 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
 
     func syncFromWindow() {
         let f = window.frame
-        note.x = f.origin.x; note.y = f.origin.y; note.width = f.size.width
-        if !note.collapsed { note.height = f.size.height }
+        note.x = f.origin.x; note.width = f.size.width
+        // 约定：note.y / note.height 永远存“展开几何”，折叠只是显示态。
+        // 折叠窗口的 origin.y 比展开基准高 (height - collapsedHeight)，
+        // 必须反推回展开 y 再存，否则每次启动/折叠都会叠加一次偏移，便签飘出屏幕。
+        if note.collapsed {
+            note.y = f.origin.y - (note.height - NoteContentView.collapsedHeight)
+            // note.height 保持展开高度，不写入折叠后的高度
+        } else {
+            note.y = f.origin.y
+            note.height = f.size.height
+        }
     }
 
     // 焦点离开便签：延时落回桌面层。延时是为了避免点标题栏配色/更多菜单时
