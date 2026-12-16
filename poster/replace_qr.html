@@ -2,15 +2,20 @@
 <html><head><meta charset="UTF-8">
 <style>
 *{margin:0;padding:0;}
-body{width:1200px;height:1600px;overflow:hidden;position:relative;background:#fff;}
+body{width:1200px;height:1600px;overflow:hidden;position:relative;background:#fff;
+  font-family:"PingFang SC","Hiragino Sans GB",-apple-system,"Helvetica Neue",sans-serif;}
 .bg{position:absolute;inset:0;width:1200px;height:1600px;}
-/* white cover exactly over the old QR code black pattern, inside the white rounded box */
+/* 盖住旧二维码黑色图案（白框内部，不碰白框圆角/阴影） */
 .cover{position:absolute;left:938px;top:1378px;width:176px;height:176px;background:#ffffff;}
-/* new QR svg, sized to match */
+/* 新 v1.2 Release 二维码 */
 .qr{position:absolute;left:936px;top:1376px;width:180px;height:180px;}
+/* 底部“开源免费 · GitHub 下载”行右侧空白处追加版本标识 */
+.ver{position:absolute;left:362px;top:1422px;font-size:21px;font-weight:600;
+  color:#8a6b42;letter-spacing:.2px;}
 </style></head>
 <body>
-<img class="bg" src="DeskNote-小红书海报.orig.png">
+<img class="bg" src="DeskNote-小红书海报.png">
 <div class="cover"></div>
 <img class="qr" src="qr.svg">
+<div class="ver">· v1.2</div>
 </body></html>
