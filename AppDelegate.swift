@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func buildMenu() -> NSMenu {
         let m = NSMenu()
         m.addItem(withTitle: "新建便签", action: #selector(newNote), keyEquivalent: "n").target = self
+        m.addItem(withTitle: "清除所有便签", action: #selector(clearAllNotes), keyEquivalent: "").target = self
         m.addItem(.separator())
         let auto = m.addItem(withTitle: "开机自启动", action: #selector(toggleAutoLaunch), keyEquivalent: "")
         auto.target = self
@@ -201,6 +202,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         c.window.close()
         // 立即落盘，确保删除不会被延时保存或意外退出抵消
         saveNow()
+    }
+
+    // 清除所有便签：二次确认后才真正删除，默认聚焦“取消”防误触
+    @objc private func clearAllNotes() {
+        let count = controllers.count
+        if count == 0 {
+            updateAlert(title: "没有便签", message: "当前没有可清除的便签。")
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "清除所有便签？"
+        alert.informativeText = "将删除全部 \(count) 张便签及其文字内容，此操作不可撤销。建议先用 ⌘S 导出需要保留的内容。"
+        alert.addButton(withTitle: "清除全部")
+        alert.addButton(withTitle: "取消")
+        // 让“取消”成为默认按钮：清掉第一个按钮的回车，把回车给“取消”
+        alert.buttons[0].keyEquivalent = ""
+        alert.buttons[1].keyEquivalent = "\r"
+        // 只有点第一个按钮（清除全部）才执行；点“取消”或 Esc 直接返回
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        // 先摘掉所有 delegate 并关闭窗口，再清空集合，避免 close 回调访问正在释放的对象
+        for c in controllers.values {
+            c.window.delegate = nil
+            c.window.close()
+        }
+        controllers.removeAll()
+        saveTimer?.invalidate()
+        Store.save([])   // 立即落盘为空，重启后不再出现旧便签
     }
 
     func applyLevel(to window: NSWindow) {
