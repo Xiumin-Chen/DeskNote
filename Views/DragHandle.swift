@@ -18,13 +18,25 @@ class DragHandle: NSView {
     var onMore: (() -> Void)?
     var onTitleChanged: ((String) -> Void)?
 
-    var isLocked = false { didSet { updateLockUI() } }
-    var isCollapsed = false { didSet { updateChevron() } }
-    var titleText = "便签" { didSet { updateTitle() } }
-    var titleOverrideColor: NSColor? { didSet { updateTitle() } }   // 字体颜色选择后标题同步
-    var tintColor: NSColor = .secondaryLabelColor {
-        didSet { updateTitle(); updateDot(); updateLockUI() }
+    var isLocked = false { didSet { if oldValue != isLocked { updateLockUI() } } }
+    var isCollapsed = false { didSet { if oldValue != isCollapsed { updateChevron() } } }
+    var titleText = "便签" { didSet { if oldValue != titleText { updateTitle() } } }
+    var titleOverrideColor: NSColor? {   // 字体颜色选择后标题同步
+        didSet { if oldValue != titleOverrideColor { updateTitle() } }
     }
+    var tintColor: NSColor = .secondaryLabelColor {
+        didSet {
+            if oldValue != tintColor { updateTitle(); updateDot(); updateLockUI() }
+        }
+    }
+
+    // 缓存 SF Symbol 图片，避免每次刷新样式都重新创建
+    private static let chevronDownImage = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+    private static let chevronRightImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+    private static let lockFillImage = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)
+    private static let lockOpenImage = NSImage(systemSymbolName: "lock.open", accessibilityDescription: nil)
+    private static let paletteImage = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
+    private static let moreImage = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)
 
     private func setup() {
         wantsLayer = true
@@ -46,6 +58,9 @@ class DragHandle: NSView {
             b.action = action
             addSubview(b)
         }
+
+        paletteBtn.image = Self.paletteImage
+        moreBtn.image = Self.moreImage
 
         dot.wantsLayer = true
         dot.layer?.cornerRadius = 3.5
@@ -88,14 +103,10 @@ class DragHandle: NSView {
     }
     private func updateDot() { dot.layer?.backgroundColor = tintColor.cgColor }
     private func updateChevron() {
-        chevronBtn.image = NSImage(systemSymbolName: isCollapsed ? "chevron.right" : "chevron.down",
-                                   accessibilityDescription: nil)
+        chevronBtn.image = isCollapsed ? Self.chevronRightImage : Self.chevronDownImage
     }
     private func updateLockUI() {
-        lockBtn.image = NSImage(systemSymbolName: isLocked ? "lock.fill" : "lock.open",
-                                accessibilityDescription: nil)
-        paletteBtn.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
-        moreBtn.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)
+        lockBtn.image = isLocked ? Self.lockFillImage : Self.lockOpenImage
         lockBtn.contentTintColor = isLocked ? .systemBlue : tintColor
         paletteBtn.contentTintColor = tintColor
         moreBtn.contentTintColor = tintColor
@@ -127,7 +138,7 @@ class DragHandle: NSView {
         var f = w.frame
         f.origin.x = dragStartOrigin.x + (mouse.x - dragStartMouse.x)
         f.origin.y = dragStartOrigin.y + (mouse.y - dragStartMouse.y)
-        w.setFrame(f, display: true)
+        w.setFrame(f, display: false)
     }
 
     // MARK: 标题就地编辑

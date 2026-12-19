@@ -70,7 +70,7 @@ hdiutil create -volname DeskNote -srcfolder /tmp/desknote_dmgroot -ov -format UD
 - 路径：`~/Library/Application Support/DeskNote/notes.json`
 - 结构：`[Note]`，每个 `Note` 含 id、text、title、位置尺寸、字号、透明度、主题、锁定/折叠状态等字段
 - 兼容：新增字段用 `decodeIfPresent` 提供默认值；会从旧目录 `DesktopNote/notes.json` 自动迁移
-- 保存：`AppDelegate` 每 5 秒定时保存 + 变更时 0.6 秒防抖保存 + 退出时保存；删除便签立即保存
+- 保存：`AppDelegate` 变更时 0.6 秒防抖保存 + 窗口移动/缩放结束保存 + 退出时保存；删除便签立即保存
 
 ---
 

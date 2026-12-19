@@ -96,6 +96,6 @@ class ResizeHandle: NSView {
         let newHeight = max(90, startFrame.size.height - dy)
         f.origin.y = startFrame.origin.y + (startFrame.size.height - newHeight)
         f.size.height = newHeight
-        w.setFrame(f, display: true)
+        w.setFrame(f, display: false)
     }
 }

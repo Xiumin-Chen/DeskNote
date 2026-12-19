@@ -18,8 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = buildMenu()
         statusItem.menu?.delegate = self
 
-        saveNow()
-        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.saveNow() }
+        // 仅在首次启动（尚未生成 notes.json）时立即落盘；之后改为变更驱动保存
+        if !FileManager.default.fileExists(atPath: Store.file.path) { saveNow() }
         NotificationCenter.default.addObserver(self, selector: #selector(appWillTerminate),
                                                name: NSApplication.willTerminateNotification, object: nil)
     }
@@ -231,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         controllers.removeAll()
         saveTimer?.invalidate()
+        saveTimer = nil
         Store.save([])   // 立即落盘为空，重启后不再出现旧便签
     }
 
@@ -250,14 +251,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 
     func scheduleSave() {
-        saveTimer?.invalidate()
-        saveTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in self?.saveNow() }
+        // 复用同一个单次定时器做防抖，避免每次输入/拖动都重建 Timer
+        if let timer = saveTimer {
+            timer.fireDate = Date(timeIntervalSinceNow: 0.6)
+            return
+        }
+        saveTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
+            self?.saveTimer = nil
+            self?.saveNow()
+        }
     }
     private func saveNow() {
+        saveTimer?.invalidate()
+        saveTimer = nil
         for c in controllers.values { c.syncFromWindow() }
         Store.save(controllers.values.map { $0.note })
     }
-    @objc private func appWillTerminate() { saveTimer?.invalidate(); saveNow() }
+    @objc private func appWillTerminate() { saveTimer?.invalidate(); saveTimer = nil; saveNow() }
     func menuWillOpen(_ menu: NSMenu) {
         saveNow()
         menu.item(withTitle: "开机自启动")?.state = autoLaunchEnabled ? .on : .off

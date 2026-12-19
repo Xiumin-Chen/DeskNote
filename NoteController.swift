@@ -10,6 +10,7 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
     weak var app: AppDelegate?
     private var expandedHeight: CGFloat
     private var restoreTimer: Timer?
+    private var textDirty = false
 
     init(note: Note, app: AppDelegate) {
         self.note = note
@@ -40,7 +41,6 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
 
         super.init()
         textView.delegate = self
-        window.delegate = self
 
         content.header.titleText = note.title
         content.header.isLocked = note.locked
@@ -83,21 +83,39 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         textView.undoManager?.levelsOfUndo = 100
         app.applyLevel(to: window)
         window.orderFrontRegardless()
+        // 初始布局完成后再挂 delegate，避免启动阶段的程序化 frame 调整触发多余保存
+        window.delegate = self
+    }
+
+    private var currentTheme: Theme {
+        themes[min(max(0, note.theme), themes.count - 1)]
+    }
+
+    // 仅更新透明度相关背景，避免拖动透明度滑块时全量刷新文本
+    private func applyBackground() {
+        content.noteBackgroundColor = currentTheme.bg.withAlphaComponent(note.opacity)
+    }
+
+    private func applyFont() {
+        textView.font = NSFont.systemFont(ofSize: note.fontSize)
+    }
+
+    private func applyTextColor() {
+        // 字体颜色：自定义优先，否则跟随主题默认色
+        textView.textColor = colorFromHex(note.textColorHex) ?? currentTheme.fg
+        // 标题栏文字颜色也跟随，保证在深墨主题选白字时标题仍可见
+        content.header.titleOverrideColor = colorFromHex(note.textColorHex)
     }
 
     func applyStyle() {
-        let theme = themes[min(max(0, note.theme), themes.count - 1)]
-        content.noteBackgroundColor = theme.bg.withAlphaComponent(note.opacity)
+        let theme = currentTheme
+        applyBackground()
         content.header.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.05).cgColor
         content.header.tintColor = theme.fg
-        // 字体颜色：自定义优先，否则跟随主题默认色
-        let fg = colorFromHex(note.textColorHex) ?? theme.fg
         // 角线纯白不透明，骑在便签右下圆角外侧的透明带里（和原生 resize 手柄一致）
         content.resize.lineColor = NSColor.white
-        textView.font = NSFont.systemFont(ofSize: note.fontSize)
-        textView.textColor = fg
-        // 标题栏文字颜色也跟随，保证在深墨主题选白字时标题仍可见
-        content.header.titleOverrideColor = colorFromHex(note.textColorHex)
+        applyFont()
+        applyTextColor()
         textView.needsDisplay = true
     }
 
@@ -114,7 +132,16 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
             note.y = f.origin.y
             note.height = f.size.height
         }
+        // 文本延迟到落盘时再同步，避免每次按键复制整段文字
+        if textDirty {
+            note.text = textView.string
+            textDirty = false
+        }
     }
+
+    // 拖动 / 缩放窗口结束时防抖落盘
+    func windowDidMove(_ notification: Notification) { app?.scheduleSave() }
+    func windowDidResize(_ notification: Notification) { app?.scheduleSave() }
 
     // 焦点离开便签：延时落回桌面层。延时是为了避免点标题栏配色/更多菜单时
     // 窗口短暂 resign key 就立刻掉下去、菜单跟着错位。
@@ -144,7 +171,7 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
     }
 
     func textDidChange(_ notification: Notification) {
-        note.text = textView.string
+        textDirty = true
         app?.scheduleSave()
     }
 
@@ -295,21 +322,21 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         let v = max(5, min(100, sender.doubleValue))
         note.opacity = CGFloat(v) / 100.0
         opacityLabel?.stringValue = "\(Int(v))%"
-        applyStyle()
+        applyBackground()
         app?.scheduleSave()
     }
 
     @objc private func fontSizeChanged(_ sender: NSSlider) {
         note.fontSize = max(9, min(64, CGFloat(sender.doubleValue)))
         fontSizeLabel?.stringValue = String(format: "%.0f pt", note.fontSize)
-        applyStyle()
+        applyFont()
         app?.scheduleSave()
     }
 
     @objc private func pickTextColor(_ item: NSMenuItem) {
         let c = textColors[item.tag]
         note.textColorHex = c.hex
-        applyStyle()
+        applyTextColor()
         app?.scheduleSave()
     }
 

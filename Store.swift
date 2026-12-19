@@ -18,17 +18,19 @@ enum Store {
         return d
     }()
     static let file: URL = dir.appendingPathComponent("notes.json")
+    private static let decoder = JSONDecoder()
+    private static let encoder = JSONEncoder()
 
     static func load() -> [Note] {
         guard let data = try? Data(contentsOf: file),
-              let notes = try? JSONDecoder().decode([Note].self, from: data) else {
+              let notes = try? decoder.decode([Note].self, from: data) else {
             return [Note.new()]
         }
         return notes
     }
 
     static func save(_ notes: [Note]) {
-        guard let data = try? JSONEncoder().encode(notes) else { return }
+        guard let data = try? encoder.encode(notes) else { return }
         try? data.write(to: file, options: .atomic)
     }
 }

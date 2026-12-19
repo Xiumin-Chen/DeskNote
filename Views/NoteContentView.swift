@@ -62,7 +62,10 @@ class NoteContentView: NSView {
         resize.frame = NSMakeRect(w - 28, 0, 28, 28)   // 热区仍覆盖窗口右下角
         if let tv = textView {
             let tw = max(40, bw - 26)
-            tv.textContainer?.containerSize = NSSize(width: tw, height: CGFloat.greatestFiniteMagnitude)
+            // 仅宽度变化时更新文本容器，避免高度变化触发无谓的文本重排
+            if tv.textContainer?.containerSize.width != tw {
+                tv.textContainer?.containerSize = NSSize(width: tw, height: CGFloat.greatestFiniteMagnitude)
+            }
             tv.frame = NSRect(x: 0, y: 0, width: tw, height: max(bh - hh - 4, tv.frame.height))
         }
     }
