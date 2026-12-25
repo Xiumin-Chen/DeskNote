@@ -64,8 +64,8 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         if note.collapsed {
             let ch = NoteContentView.collapsedHeight
             var f = window.frame
+            f.origin.y = Self.collapsedWindowY(expandedY: f.origin.y, expandedHeight: expandedHeight, collapsedHeight: ch)
             f.size.height = ch
-            f.origin.y += (expandedHeight - ch)
             window.setFrame(f, display: false)
         }
 
@@ -119,6 +119,17 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         textView.needsDisplay = true
     }
 
+    /// 由窗口的 origin.y 换算存盘用的展开几何 origin.y
+    static func storedOriginY(windowY: CGFloat, collapsed: Bool,
+                              expandedHeight: CGFloat, collapsedHeight: CGFloat) -> CGFloat {
+        collapsed ? windowY - (expandedHeight - collapsedHeight) : windowY
+    }
+
+    /// 折叠状态下窗口应有的 origin.y（顶部与展开态对齐）
+    static func collapsedWindowY(expandedY: CGFloat, expandedHeight: CGFloat, collapsedHeight: CGFloat) -> CGFloat {
+        expandedY + (expandedHeight - collapsedHeight)
+    }
+
     func syncFromWindow() {
         let f = window.frame
         note.x = f.origin.x; note.width = f.size.width
@@ -126,7 +137,9 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         // 折叠窗口的 origin.y 比展开基准高 (height - collapsedHeight)，
         // 必须反推回展开 y 再存，否则每次启动/折叠都会叠加一次偏移，便签飘出屏幕。
         if note.collapsed {
-            note.y = f.origin.y - (note.height - NoteContentView.collapsedHeight)
+            note.y = Self.storedOriginY(windowY: f.origin.y, collapsed: true,
+                                        expandedHeight: note.height,
+                                        collapsedHeight: NoteContentView.collapsedHeight)
             // note.height 保持展开高度，不写入折叠后的高度
         } else {
             note.y = f.origin.y
@@ -180,7 +193,7 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSSavePanel()
         panel.title = "存储便签"
-        panel.nameFieldStringValue = safeFileName(note.title)
+        panel.nameFieldStringValue = Self.safeFileName(note.title)
         if #available(macOS 12.0, *) {
             panel.allowedContentTypes = [.plainText]
             panel.allowsOtherFileTypes = true
@@ -205,7 +218,7 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
     }
 
     // 去掉文件名里的非法字符，避免保存面板报错
-    private func safeFileName(_ s: String) -> String {
+    static func safeFileName(_ s: String) -> String {
         let invalid = CharacterSet(charactersIn: "/\\:?%|*\"<>")
         let cleaned = s.components(separatedBy: invalid).joined(separator: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -231,11 +244,14 @@ final class NoteController: NSObject, NSTextViewDelegate, NSWindowDelegate, NSMe
         let ch = NoteContentView.collapsedHeight
         if note.collapsed {
             expandedHeight = f.size.height
-            f.origin.y += (f.size.height - ch)
+            note.height = expandedHeight
+            f.origin.y = Self.collapsedWindowY(expandedY: f.origin.y, expandedHeight: expandedHeight, collapsedHeight: ch)
             f.size.height = ch
         } else {
-            f.origin.y -= (expandedHeight - ch)
+            f.origin.y = Self.storedOriginY(windowY: f.origin.y, collapsed: true,
+                                            expandedHeight: expandedHeight, collapsedHeight: ch)
             f.size.height = expandedHeight
+            note.height = expandedHeight
         }
         window.setFrame(f, display: true)
         app?.scheduleSave()

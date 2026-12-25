@@ -17,7 +17,8 @@
 - **外观设置**：调色板菜单提供 5 种背景主题、12 种字体颜色、字号（9–64pt）与透明度（5–100%）无级拉杆
 - **快捷键**：⌘C/⌘X/⌘V/⌘A 编辑，⌘Z 撤销 / ⇧⌘Z 重做（可多步），⌘S 将当前便签导出为 txt
 - **状态栏菜单**：新建便签、清除所有便签（二次确认）、开机自启动开关、检查更新、退出
-- **数据持久化**：自动保存到本地 JSON，兼容旧版字段
+- **数据持久化**：自动保存到本地 JSON，兼容旧版字段；读取损坏时保留原文件并尽量逐张恢复，保存失败会弹窗提示
+- **可靠性**：单实例运行避免多个进程同时写 `notes.json`；换显示器布局后自动把屏幕外的便签挪回主屏；更新安装包校验 SHA-256
 
 ---
 
@@ -35,6 +36,7 @@
 | `Views/ResizeHandle.swift` | 右下角缩放手柄：角线绘制、双箭头光标、缩放逻辑 |
 | `Views/NoteContentView.swift` | 便签内容容器：布局标题栏、滚动区与缩放手柄 |
 | `build.sh` | 构建脚本：编译全部 Swift 文件、打包 `.app`、嵌入图标、ad-hoc 签名 |
+| `test.sh` / `Tests/main.swift` | 纯逻辑测试：旧字段解码、折叠坐标换算、版本比较、文件名清理、屏幕外几何、SHA-256、存储损坏与备份 |
 | `make_icon.swift` | 独立脚本：代码绘制 1024×1024 图标（不参与 App 编译） |
 | `Info.plist` | Bundle 配置；`LSUIElement=true` 表示菜单栏应用、无 Dock 图标 |
 
@@ -50,6 +52,7 @@
 cd DeskNote
 ./build.sh          # 产物：build/DeskNote.app
 open build/DeskNote.app
+./test.sh           # 运行纯逻辑测试
 ```
 
 打包 DMG（供分发）：
@@ -70,7 +73,10 @@ hdiutil create -volname DeskNote -srcfolder /tmp/desknote_dmgroot -ov -format UD
 - 路径：`~/Library/Application Support/DeskNote/notes.json`
 - 结构：`[Note]`，每个 `Note` 含 id、text、title、位置尺寸、字号、透明度、主题、锁定/折叠状态等字段
 - 兼容：新增字段用 `decodeIfPresent` 提供默认值；会从旧目录 `DesktopNote/notes.json` 自动迁移
-- 保存：`AppDelegate` 变更时 0.6 秒防抖保存 + 窗口移动/缩放结束保存 + 退出时保存；删除便签立即保存
+- 保存：`AppDelegate` 变更时 0.6 秒防抖保存 + 窗口移动/缩放结束保存 + 退出时保存；删除便签立即保存。保存失败会弹窗提示（不静默吞错），退出时仍失败会询问是否放弃修改
+- 备份与损坏恢复：每次成功保存会把上一份内容留作 `notes.json.bak`；读取失败时把原文件原样另存为 `notes.corrupt-<时间>.json`，逐张跳过坏数据，若一张都读不出则尝试从 `.bak` 恢复
+- 单实例：数据目录下的 `instance.lock` 文件锁保证只有一个进程写 `notes.json`
+- 更新：下载 GitHub Release 的 DMG 后在后台校验 SHA-256，一致才移到“下载”并打开
 
 ---
 
