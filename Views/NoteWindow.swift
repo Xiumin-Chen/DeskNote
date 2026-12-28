@@ -31,8 +31,13 @@ class NoteWindow: NSWindow {
         temporarilyRaised = false
     }
 
+    // ⌘F 查找 / Esc 关闭查找：桌面层 accessory 窗口里快捷键未必能送到第一响应者
+    //（焦点可能在查找栏的字段编辑器里），统一在窗口层拦截；返回 true 表示已处理
+    var keyShortcutHandler: ((NSEvent) -> Bool)?
+
     // accessory 应用的桌面层窗口不会自动激活/成为 key，点进去打不了字也拖不动。
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, let handler = keyShortcutHandler, handler(event) { return }
         if event.type == .leftMouseDown || event.type == .rightMouseDown {
             if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
             if !isKeyWindow { makeKey() }
@@ -47,6 +52,8 @@ class NoteWindow: NSWindow {
 class NoteTextView: NSTextView {
     // ⌘S 导出当前便签为外部文件，由控制器填充具体实现
     var onSave: (() -> Void)?
+    // 右键菜单"查找…"，由控制器填充具体实现
+    var onFind: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
         let cmd = event.modifierFlags.contains(.command)
@@ -87,6 +94,7 @@ class NoteTextView: NSTextView {
         m.addItem(withTitle: "复制", action: #selector(copy(_:)), keyEquivalent: "⌘C")
         m.addItem(withTitle: "粘贴", action: #selector(paste(_:)), keyEquivalent: "⌘V")
         m.addItem(withTitle: "全选", action: #selector(selectAll(_:)), keyEquivalent: "⌘A")
+        m.addItem(withTitle: "查找…", action: #selector(doFind), keyEquivalent: "⌘F")
         m.addItem(.separator())
         m.addItem(withTitle: "存储为…", action: #selector(doSave), keyEquivalent: "⌘S")
         for item in m.items { item.target = self }
@@ -95,4 +103,5 @@ class NoteTextView: NSTextView {
     @objc private func doUndo() { undoManager?.undo() }
     @objc private func doRedo() { undoManager?.redo() }
     @objc private func doSave() { onSave?() }
+    @objc private func doFind() { onFind?() }
 }

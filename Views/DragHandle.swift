@@ -1,10 +1,11 @@
 import AppKit
 
-// MARK: - 标题栏（折叠 / 锁定 / 配色 / 更多）
+// MARK: - 标题栏（折叠 / 锁定 / 查找 / 配色 / 更多）
 
 class DragHandle: NSView {
     let chevronBtn = NSButton(frame: .zero)
     let lockBtn = NSButton(frame: .zero)
+    let searchBtn = NSButton(frame: .zero)
     let paletteBtn = NSButton(frame: .zero)
     let moreBtn = NSButton(frame: .zero)
     private let dot = NSView(frame: .zero)
@@ -14,11 +15,13 @@ class DragHandle: NSView {
 
     var onCollapse: (() -> Void)?
     var onLock: (() -> Void)?
+    var onFind: (() -> Void)?
     var onPalette: (() -> Void)?
     var onMore: (() -> Void)?
     var onTitleChanged: ((String) -> Void)?
 
     var isLocked = false { didSet { if oldValue != isLocked { updateLockUI() } } }
+    var isEditingTitle: Bool { titleLabel.isEditable }   // 标题就地编辑中（此时 Esc 归标题编辑，不关查找栏）
     var isCollapsed = false { didSet { if oldValue != isCollapsed { updateChevron() } } }
     var titleText = "便签" { didSet { if oldValue != titleText { updateTitle() } } }
     var titleOverrideColor: NSColor? {   // 字体颜色选择后标题同步
@@ -35,6 +38,7 @@ class DragHandle: NSView {
     private static let chevronRightImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
     private static let lockFillImage = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)
     private static let lockOpenImage = NSImage(systemSymbolName: "lock.open", accessibilityDescription: nil)
+    private static let searchImage = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "查找")
     private static let paletteImage = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
     private static let moreImage = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)
 
@@ -45,6 +49,7 @@ class DragHandle: NSView {
         let buttons: [(NSButton, Selector)] = [
             (chevronBtn, #selector(collapseTapped)),
             (lockBtn, #selector(lockTapped)),
+            (searchBtn, #selector(searchTapped)),
             (paletteBtn, #selector(paletteTapped)),
             (moreBtn, #selector(moreTapped)),
         ]
@@ -59,6 +64,8 @@ class DragHandle: NSView {
             addSubview(b)
         }
 
+        searchBtn.image = Self.searchImage
+        searchBtn.toolTip = "查找（⌘F）"
         paletteBtn.image = Self.paletteImage
         moreBtn.image = Self.moreImage
 
@@ -89,8 +96,10 @@ class DragHandle: NSView {
         let by = (h - 20) / 2
         chevronBtn.frame = NSRect(x: 6, y: by, width: 20, height: 20)
         dot.frame = NSRect(x: 30, y: (h - 7) / 2, width: 7, height: 7)
-        titleLabel.frame = NSRect(x: 44, y: by, width: max(30, w - 44 - 78), height: 20)
-        lockBtn.frame = NSRect(x: w - 74, y: by, width: 20, height: 20)
+        // 右侧四个按钮：锁定、查找、配色、更多（各 20pt 宽，步距 24pt，间隔 4pt）
+        titleLabel.frame = NSRect(x: 44, y: by, width: max(16, w - 44 - 106), height: 20)
+        lockBtn.frame = NSRect(x: w - 98, y: by, width: 20, height: 20)
+        searchBtn.frame = NSRect(x: w - 74, y: by, width: 20, height: 20)
         paletteBtn.frame = NSRect(x: w - 50, y: by, width: 20, height: 20)
         moreBtn.frame = NSRect(x: w - 26, y: by, width: 20, height: 20)
     }
@@ -104,10 +113,19 @@ class DragHandle: NSView {
     private func updateDot() { dot.layer?.backgroundColor = tintColor.cgColor }
     private func updateChevron() {
         chevronBtn.image = isCollapsed ? Self.chevronRightImage : Self.chevronDownImage
+        updateSearchButton()
+    }
+    // 折叠态正文不可见，搜索按钮置灰（与 ⌘F 在折叠态不弹栏保持一致）；
+    // 置灰用降透明度，不依赖 AppKit 对禁用票面按钮的自动变暗
+    private func updateSearchButton() {
+        searchBtn.isEnabled = !isCollapsed
+        searchBtn.contentTintColor = isCollapsed ? tintColor.withAlphaComponent(0.35) : tintColor
+        searchBtn.toolTip = isCollapsed ? "展开后可查找" : "查找（⌘F）"
     }
     private func updateLockUI() {
         lockBtn.image = isLocked ? Self.lockFillImage : Self.lockOpenImage
         lockBtn.contentTintColor = isLocked ? .systemBlue : tintColor
+        updateSearchButton()
         paletteBtn.contentTintColor = tintColor
         moreBtn.contentTintColor = tintColor
         chevronBtn.contentTintColor = tintColor
@@ -115,6 +133,7 @@ class DragHandle: NSView {
 
     @objc private func collapseTapped() { onCollapse?() }
     @objc private func lockTapped() { onLock?() }
+    @objc private func searchTapped() { onFind?() }
     @objc private func paletteTapped() { onPalette?() }
     @objc private func moreTapped() { onMore?() }
 

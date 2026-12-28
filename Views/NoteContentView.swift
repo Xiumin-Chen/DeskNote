@@ -4,6 +4,7 @@ class NoteContentView: NSView {
     let header = DragHandle()
     let scroll = NSScrollView()
     let resize = ResizeHandle()
+    let findBar = FindBar(frame: .zero)
     weak var textView: NoteTextView?
 
     // 背景层相对窗口四周内缩，给右下角缩放角线留出"边框外"的透明带
@@ -40,6 +41,10 @@ class NoteContentView: NSView {
         header.wantsLayer = true
         bgView.addSubview(header)
         addSubview(resize)   // 独立于 bgView 裁剪，角线可落在背景圆角之外
+
+        // 查找栏浮在正文右上角（bgView 内，跟随圆角裁剪），不占正文布局
+        findBar.isHidden = true
+        bgView.addSubview(findBar)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -60,6 +65,9 @@ class NoteContentView: NSView {
         header.frame = NSMakeRect(0, bh - hh, bw, hh)
         scroll.frame = NSMakeRect(4, 4, bw - 8, max(0, bh - hh - 4))
         resize.frame = NSMakeRect(w - 28, 0, 28, 28)   // 热区仍覆盖窗口右下角
+        // 查找栏：紧贴标题栏下方，宽度随便签宽度缩放（不设上限），输入框跟着变长
+        let fbw = max(60, bw - 8)
+        findBar.frame = NSMakeRect(bw - fbw - 4, bh - hh - FindBar.barHeight - 4, fbw, FindBar.barHeight)
         if let tv = textView {
             let tw = max(40, bw - 26)
             // 仅宽度变化时更新文本容器，避免高度变化触发无谓的文本重排

@@ -351,7 +351,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func deleteNote(id: String) {
         guard let c = controllers.removeValue(forKey: id) else { return }
-        // 先摘掉 delegate，避免 close 过程中回调访问正在释放的对象
+        // 先清查找资源并摘掉 delegate，避免 close 过程中回调访问正在释放的对象
+        c.prepareForClose()
         c.window.delegate = nil
         c.window.close()
         // 立即落盘，确保删除不会被延时保存或意外退出抵消
@@ -380,6 +381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // 先摘掉所有 delegate 并关闭窗口，再清空集合，避免 close 回调访问正在释放的对象
         for c in controllers.values {
+            c.prepareForClose()
             c.window.delegate = nil
             c.window.close()
         }

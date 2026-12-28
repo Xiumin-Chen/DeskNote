@@ -13,11 +13,13 @@ mkdir -p "$MACOS" "$RES"
 echo "==> 编译 Swift (arm64, 多文件)"
 swiftc -O -target arm64-apple-macosx13.0 \
   "$DIR/Models.swift" \
+  "$DIR/Find.swift" \
   "$DIR/Store.swift" \
   "$DIR/Views/NoteWindow.swift" \
   "$DIR/Views/DragHandle.swift" \
   "$DIR/Views/ResizeHandle.swift" \
   "$DIR/Views/NoteContentView.swift" \
+  "$DIR/Views/FindBar.swift" \
   "$DIR/NoteController.swift" \
   "$DIR/AppDelegate.swift" \
   "$DIR/main.swift" \
